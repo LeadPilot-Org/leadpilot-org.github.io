@@ -193,20 +193,60 @@ $('exportBtn').onclick=()=>{const cols=['name','company','email','phone','value'
 $('generate').onclick=()=>{const l=state.leads.find(x=>x.id===$('draftLead').value);if(!l){alert('Add or import a lead first.');return}const ctx=$('context').value.trim(),s=$('situation').value,hello='Hi '+l.name.split(' ')[0]+',';const body={gentle:'I wanted to check whether you are still exploring your options. I would be happy to help with any questions.',viewing:'Thank you for taking the time to view the option. I would love to hear your thoughts and answer any questions.',quiet:'I know priorities change, so I wanted to check whether this is still something you would like to explore.',details:'I can share more details and help you compare the options that best match your requirements.'}[s];$('draft').value=$('channel').value==='Email'?'Subject: Following up on your enquiry\n\n'+hello+'\n\n'+body+(ctx?'\n\n'+ctx:'')+'\n\nWould a quick conversation this week be useful?\n\nBest regards':' '+hello+'\n\n'+body+(ctx?'\n\n'+ctx:'')+'\n\nWould a quick conversation this week be useful?';$('copyStatus').textContent='Review and personalize before sending.'};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('draft').value);$('copyStatus').textContent='Copied to clipboard.'}catch{$('draft').select();$('copyStatus').textContent='Select and copy manually.'}};
 $('clear').onclick=()=>alert('Workspace data is stored securely in Supabase. Use lead deletion or contact your workspace administrator for data removal.');
+async function withTimeout(promise, label, ms = 12000) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label + ' timed out after ' + ms/1000 + ' seconds')), ms); })
+    ]);
+  } finally { clearTimeout(timer); }
+}
 async function init() {
   setNotice('Connecting securely to your LeadPilot workspace…');
-  const {data:{session},error}=await supabase.auth.getSession();
-  if(error||!session?.user){location.href='./auth.html';return}
-  user=session.user;
-  const {data,error:memberError}=await supabase.from('memberships').select('organization_id,role,organizations(name,slug)').eq('user_id',user.id);
-  if(memberError){setNotice('Could not load your workspace memberships: '+memberError.message,true);return}
-  organizations=data||[];
-  if(!organizations.length){location.href='./auth.html';return}
-  organizationId=organizations[0].organization_id;
-  ensureWorkspacePicker();renderWorkspacePicker();
-  $('notice').textContent='Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(organizations[0].organizations?.name||'Business');
-  $('notice').classList.remove('hidden');$('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
-  await loadData();
+  try {
+    setNotice('Checking your sign-in session…');
+    const sessionResult = await withTimeout(supabase.auth.getSession(), 'Checking sign-in session');
+    const session = sessionResult?.data?.session;
+    if (sessionResult?.error) throw sessionResult.error;
+    if (!session?.user) {
+      setNotice('You are not signed in. Redirecting to sign in…', true);
+      location.href = './auth.html';
+      return;
+    }
+    user = session.user;
+    setNotice('Loading your workspace access…');
+    const membershipResult = await withTimeout(
+      supabase.from('memberships').select('organization_id,role,organizations(name,slug)').eq('user_id',user.id),
+      'Loading workspace access'
+    );
+    if (membershipResult.error) throw membershipResult.error;
+    organizations = membershipResult.data || [];
+    if (!organizations.length) {
+      setNotice('No workspace is linked to this account. Redirecting to workspace setup…', true);
+      location.href = './auth.html';
+      return;
+    }
+    organizationId = organizations[0].organization_id;
+    currentRole = organizations[0].role || 'member';
+    ensureWorkspacePicker(); renderWorkspacePicker();
+    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(organizations[0].organizations?.name||'Business');
+    $('notice').classList.remove('hidden');
+    $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
+    setNotice('Loading your leads and workspace activity…');
+    await withTimeout(loadData(), 'Loading workspace data');
+    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(organizations[0].organizations?.name||'Business');
+    $('notice').classList.remove('hidden');
+    $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
+  } catch (err) {
+    console.error('LeadPilot startup failed:', err);
+    setNotice('LeadPilot could not finish connecting: '+(err?.message||String(err))+'. Refresh the page. If this continues, share this message with support.', true);
+  }
 }
-supabase.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session?.user)location.href='./auth.html'});
+supabase.auth.onAuthStateChange((event,session)=>{
+  if(event === 'SIGNED_OUT') {
+    user = null; organizationId = null;
+    location.href = './auth.html';
+  }
+});
 init();
