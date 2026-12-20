@@ -21,7 +21,7 @@ function open(l) { return !['Won','Lost'].includes(l.stage); }
 function score(l) {
   let s = 0;
   if (l.interest === 'high') s += 35;
-  if (['Qualified','Viewing','Proposal'].includes(l.stage)) s += 20;
+  if (['Qualified','Proposal','Negotiation'].includes(l.stage)) s += 20;
   if (l.next_follow_up_at && l.next_follow_up_at.slice(0,10) < today() && open(l)) s += 25;
   if (l.last_contact_at && (Date.now() - new Date(l.last_contact_at).getTime()) / 86400000 >= 14) s += 15;
   if (l.next_follow_up_at) { const d = (new Date(l.next_follow_up_at).setHours(0,0,0,0) - new Date(today()).getTime()) / 86400000; if (d >= 0 && d <= 3) s += 10; }
@@ -63,6 +63,9 @@ function render() {
   const filtered = state.leads.filter(l => ([l.name,l.company,l.email,l.phone].join(' ').toLowerCase().includes(q)) && (pf==='all'||priority(l)===pf) && (sf==='all'||l.stage===sf));
   $('leadRows').innerHTML = filtered.map(l=>row(l)).join('') || '<tr><td colspan="7" class="muted">No leads found. Add your first lead or import a CSV.</td></tr>';
   $('draftLead').innerHTML = state.leads.map(l=>'<option value="'+l.id+'">'+esc(l.name)+'</option>').join('');
+  $('taskLead').innerHTML = '<option value="">No linked lead</option>'+state.leads.map(l=>'<option value="'+l.id+'">'+esc(l.name)+'</option>').join('');
+  $('taskList').innerHTML = state.tasks.map(t=>'<div class="task"><div class="row"><b>'+esc(t.title)+'</b><span class="status">'+(t.completed_at?'Completed':(t.due_at&&dateOnly(t.due_at)<today()?'Overdue':'Open'))+'</span></div><small>'+esc(t.description||'')+' · '+esc(dateOnly(t.due_at)||'No due date')+'</small><div class="actions" style="margin-top:7px">'+(t.completed_at?'':'<button class="secondary" data-task-done="'+t.id+'">Complete</button>')+(currentRole==='owner'||currentRole==='admin'?'<button class="danger" data-task-delete="'+t.id+'">Delete</button>':'')+'</div></div>').join('') || '<p class="muted">No follow-up tasks yet.</p>';
+  $('activityList').innerHTML = state.logs.slice(0,10).map(a=>'<div class="task"><b>'+esc(a.subject||a.activity_type)+'</b><small>'+esc(dateOnly(a.occurred_at))+' · '+esc(a.body||'')+'</small></div>').join('') || '<p class="muted">No activity recorded yet.</p>';
   $('notice').classList.add('hidden');
 }
 function row(l, overview = false) {
