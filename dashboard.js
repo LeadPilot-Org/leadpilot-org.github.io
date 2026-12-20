@@ -27,6 +27,7 @@ $('themeToggle')?.addEventListener('click', () => {
 const today = () => new Date().toISOString().slice(0, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user = null, organizations = [], organizationId = null, currentRole = 'member', state = { leads: [], logs: [], tasks: [] }, editing = null, busy = false;
+let importOptions = [], preparedImport = [], xlsxPromise = null;
 
 function updateAuthControl() {
   const control = $('authControl'); if (!control) return;
@@ -71,6 +72,155 @@ function show(page) {
   document.querySelectorAll('.page').forEach(x => x.classList.toggle('active', x.id === page));
   document.querySelectorAll('.nav').forEach(x => x.classList.toggle('active', x.dataset.page === page));
 }
+
+const IMPORT_COLUMNS = [
+  {key:'source',label:'Source *',type:'source',required:true},
+  {key:'salesman',label:'Salesman *',type:'salesman',required:true},
+  {key:'name',label:'Lead name EN *',required:true,max:50},
+  {key:'lead_name_ar',label:'Lead name AR *',required:true,max:50},
+  {key:'sales_product',label:'Sales Product',type:'sales_product'},
+  {key:'sector',label:'Sector',type:'sector'},
+  {key:'branch',label:'Branch *',type:'branch',required:true},
+  {key:'region',label:'Region',type:'region'},
+  {key:'number_of_units',label:'Number of Units',integer:true},
+  {key:'segment',label:'Segment',type:'segment'},
+  {key:'contact_name',label:'Contact person name *',required:true,max:50},
+  {key:'job_title',label:'Job title',max:100},
+  {key:'email',label:'Email',email:true},
+  {key:'phone',label:'Phone number *',required:true,max:50},
+  {key:'contact_preferences',label:'Contact Preferences',type:'contact_preference',multi:true},
+  {key:'description',label:'Description',max:500}
+];
+const IMPORT_OPTION_FIELDS=['source','branch','salesman','sales_product','sector','region','segment','contact_preference'];
+const IMPORT_OPTION_LABELS={source:'Lead sources',branch:'Branches',salesman:'Salespeople',sales_product:'Sales products',sector:'Sectors',region:'Regions',segment:'Segments',contact_preference:'Contact preferences'};
+function importMessage(message,error=false){
+ const box=$('importSummary');box.textContent=message;box.classList.remove('hidden');
+ box.style.borderColor=error?'#c43f52':'#cfddf0';box.style.color=error?'#a52b3d':'#334e70';box.style.background=error?'#fff1f2':'#f0f5fc';
+}
+async function loadImportOptions(){
+ const r=await supabase.from('lead_import_options').select('id,option_type,label,branch_label').eq('organization_id',organizationId).order('label');
+ if(r.error)throw r.error;importOptions=r.data||[];
+ const counts=IMPORT_OPTION_FIELDS.map(type=>IMPORT_OPTION_LABELS[type]+': '+importOptions.filter(x=>x.option_type===type).length).join(' · ');
+ $('importOptionsHint').textContent=counts+'. Required values must be configured in Manage validation lists.';
+ $('manageImportOptions').disabled=!(currentRole==='owner'||currentRole==='admin');
+ if(currentRole!=='owner'&&currentRole!=='admin')$('manageImportOptions').title='Ask a workspace owner or admin to update validation lists.';
+}
+function optionMatches(type,value,branch){
+ const normalized=String(value||'').trim().toLocaleLowerCase();
+ return importOptions.find(x=>x.option_type===type&&x.label.trim().toLocaleLowerCase()===normalized&&
+  (type!=='salesman'||String(x.branch_label||'').trim().toLocaleLowerCase()===String(branch||'').trim().toLocaleLowerCase()));
+}
+async function ensureSheetJS(){
+ if(window.XLSX)return window.XLSX;
+ if(!xlsxPromise)xlsxPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  script.onload=()=>window.XLSX?resolve(window.XLSX):reject(new Error('Excel support did not initialize.'));
+  script.onerror=()=>reject(new Error('Excel support could not load. Check your connection and try again.'));
+  document.head.append(script);
+ });
+ return xlsxPromise;
+}
+async function downloadLeadTemplate(){
+ const XLSX=await ensureSheetJS(),headers=IMPORT_COLUMNS.map(x=>x.label);
+ const leads=XLSX.utils.aoa_to_sheet([headers,Array(headers.length).fill('')]);
+ leads['!cols']=IMPORT_COLUMNS.map(x=>({wch:Math.max(18,x.label.length+3)}));
+ for(let row=2;row<=501;row++)leads['N'+row]={t:'s',v:'',z:'@'};
+ leads['!ref']='A1:P501';
+ const instructions=[
+  ['LeadPilot lead import template',''],
+  ['How to use','Enter one new lead and one contact per row in the Leads sheet. Keep the header names and order unchanged.'],
+  ['Required columns','Source, Salesman, Lead name EN, Lead name AR, Branch, Contact person name, and Phone number are marked with *.'],
+  ['Validation','Use only values shown in the Available Values sheet for source, salesman, branch, product, sector, region, segment, and contact preferences.'],
+  ['Salesman','The salesman must be configured for the exact branch entered on the same row.'],
+  ['Lead names','English and Arabic lead names accept text and special characters, up to 50 characters each.'],
+  ['Phone number','Enter as text. Numbers and special characters are accepted; maximum 50 characters. Leading zeros are preserved by the template.'],
+  ['Number of Units','Optional whole number greater than or equal to zero.'],
+  ['Email','Optional. When provided, use a valid email address.'],
+  ['Description','Optional text, maximum 500 characters.'],
+  ['Import behavior','LeadPilot validates the whole file and adds rows that pass. Invalid rows are listed in the preview and are not added.']
+ ];
+ const how=XLSX.utils.aoa_to_sheet(instructions);how['!cols']=[{wch:24},{wch:110}];
+ const values=[['Lead sources','Branches','Salespeople','Salesman branch','Sales products','Sectors','Regions','Segments','Contact preferences']];
+ const get=(type,i)=>importOptions.filter(x=>x.option_type===type)[i];
+ const max=Math.max(0,...IMPORT_OPTION_FIELDS.map(type=>importOptions.filter(x=>x.option_type===type).length));
+ for(let i=0;i<max;i++){const salesman=get('salesman',i);values.push([get('source',i)?.label||'',get('branch',i)?.label||'',salesman?.label||'',salesman?.branch_label||'',get('sales_product',i)?.label||'',get('sector',i)?.label||'',get('region',i)?.label||'',get('segment',i)?.label||'',get('contact_preference',i)?.label||'']);}
+ const available=XLSX.utils.aoa_to_sheet(values);available['!cols']=values[0].map((_,i)=>({wch:i===3?24:26}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,leads,'Leads');XLSX.utils.book_append_sheet(wb,how,'Instructions');XLSX.utils.book_append_sheet(wb,available,'Available Values');
+ XLSX.writeFile(wb,'LeadPilot_Lead_Import_Template.xlsx',{compression:true});
+}
+function normalizeImportHeader(value){return String(value??'').trim().replace(/\s*\*\s*$/,'').replace(/\s+/g,' ').toLocaleLowerCase();}
+function validateImportRows(rows){
+ if(!rows.length)throw new Error('The Leads sheet is empty.');
+ const headers=rows[0].map(normalizeImportHeader), index=key=>headers.indexOf(IMPORT_COLUMNS.find(x=>x.key===key).label.replace(/\s*\*$/,'').toLocaleLowerCase());
+ const required=IMPORT_COLUMNS.filter(x=>x.required),missing=required.filter(x=>!headers.includes(normalizeImportHeader(x.label)));
+ if(missing.length)throw new Error('Missing required template columns: '+missing.map(x=>x.label).join(', ')+'. Download a fresh template and keep its headers.');
+ const valid=[],problems=[];
+ rows.slice(1).forEach((row,i)=>{
+  if(!row.some(v=>String(v??'').trim()!==''))return;
+  const data={};IMPORT_COLUMNS.forEach(column=>{const pos=index(column.key);data[column.key]=pos<0?'':String(row[pos]??'').trim();});
+  const errors=[];
+  for(const column of IMPORT_COLUMNS){
+   const value=data[column.key],label=column.label.replace(/\s*\*$/,'');
+   if(column.required&&!value)errors.push(label+' is required');
+   if(value&&column.max&&value.length>column.max)errors.push(label+' must be '+column.max+' characters or fewer');
+   if(value&&column.integer&&(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))))errors.push('Number of Units must be a whole number of zero or more');
+   if(value&&column.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))errors.push('Email must be a valid email address');
+   if(value&&column.type==='salesman'&&!optionMatches('salesman',value,data.branch))errors.push('Salesman must be available for the specified Branch');
+   else if(value&&column.type&&column.type!=='salesman'){
+    const parts=column.multi?value.split(/[;,]/).map(v=>v.trim()).filter(Boolean):[value];
+    parts.forEach(part=>{if(!optionMatches(column.type,part))errors.push(label+' "'+part+'" is not an available value');});
+   }
+  }
+  if(data.branch&&!optionMatches('branch',data.branch))errors.push('Branch "'+data.branch+'" is not available');
+  if(errors.length)problems.push({row:i+2,lead:data.name||'(no lead name)',errors});
+  else valid.push({organization_id:organizationId,created_by:user.id,name:data.name,lead_name_ar:data.lead_name_ar,source:data.source,salesman_name:data.salesman,sales_product:data.sales_product||null,sector:data.sector||null,branch:data.branch,region:data.region||null,number_of_units:data.number_of_units?Number(data.number_of_units):null,segment:data.segment||null,contact_name:data.contact_name,job_title:data.job_title||null,email:data.email||null,phone:data.phone,contact_preferences:data.contact_preferences?data.contact_preferences.split(/[;,]/).map(v=>v.trim()).filter(Boolean):[],description:data.description||null,company:null,value:0,currency:'USD',stage:'New',interest:'unknown'});
+ });
+ if(!valid.length&&!problems.length)throw new Error('No lead rows were found below the header.');
+ return {valid,problems};
+}
+function renderImportPreview(){
+ const tbody=$('importPreviewRows');tbody.innerHTML='';
+ preparedImport.problems.slice(0,30).forEach(item=>{
+  const tr=document.createElement('tr');tr.innerHTML='<td>'+item.row+'</td><td>'+esc(item.lead)+'</td><td class="red">'+esc(item.errors.join('; '))+'</td>';tbody.append(tr);
+ });
+ $('importPreview').classList.toggle('hidden',preparedImport.problems.length===0);
+}
+async function validateLeadImport(){
+ const file=$('importFile').files?.[0];if(!file){importMessage('Choose a completed Excel or CSV file first.',true);return;}
+ try{
+  const XLSX=await ensureSheetJS(),workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellText:true});
+  const sheet=workbook.Sheets[workbook.SheetNames.includes('Leads')?'Leads':workbook.SheetNames[0]];
+  const result=validateImportRows(XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false}));
+  preparedImport={valid:result.valid,problems:result.problems};renderImportPreview();
+  $('importValidButton').disabled=!preparedImport.valid.length;
+  $('importValidButton').textContent='Import '+preparedImport.valid.length+' valid '+(preparedImport.valid.length===1?'lead':'leads');
+  importMessage(preparedImport.valid.length+' row(s) ready to add; '+result.problems.length+' row(s) need correction.'+(result.problems.length?' Invalid rows will be skipped.':''),result.problems.length>0);
+ }catch(error){preparedImport={valid:[],problems:[]};$('importValidButton').disabled=true;$('importValidButton').textContent='Import valid rows';$('importPreview').classList.add('hidden');importMessage(error?.message||String(error),true);}
+}
+function fillImportOptionsForm(){
+ for(const type of IMPORT_OPTION_FIELDS)$('options_'+type).value=importOptions.filter(x=>x.option_type===type).map(x=>type==='salesman'?x.label+' | '+(x.branch_label||''):x.label).join('\n');
+}
+async function saveImportOptions(){
+ if(currentRole!=='owner'&&currentRole!=='admin')throw new Error('Only a workspace owner or admin can change validation lists.');
+ const desired=[];
+ for(const type of IMPORT_OPTION_FIELDS){
+  for(const line of $('options_'+type).value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)){
+   let label=line,branch_label=null;
+   if(type==='salesman'){const parts=line.split('|').map(v=>v.trim());if(parts.length!==2||!parts[0]||!parts[1])throw new Error('Enter salespeople as Name | Branch, one per line.');[label,branch_label]=parts;}
+   desired.push({organization_id:organizationId,option_type:type,label,branch_label,created_by:user.id});
+  }
+ }
+ const branches=new Set(desired.filter(x=>x.option_type==='branch').map(x=>x.label.toLocaleLowerCase()));
+ const invalid=desired.find(x=>x.option_type==='salesman'&&!branches.has(x.branch_label.toLocaleLowerCase()));
+ if(invalid)throw new Error('Salesperson "'+invalid.label+'" uses branch "'+invalid.branch_label+'", which is not in the Branches list.');
+ const key=x=>x.option_type+'|'+x.label.toLocaleLowerCase()+'|'+String(x.branch_label||'').toLocaleLowerCase();
+ const oldKeys=new Set(importOptions.map(key)),newKeys=new Set(desired.map(key)),additions=desired.filter(x=>!oldKeys.has(key(x)));
+ if(additions.length){const ins=await supabase.from('lead_import_options').insert(additions);if(ins.error)throw ins.error;}
+ const removed=importOptions.filter(x=>!newKeys.has(key(x))).map(x=>x.id);
+ if(removed.length){const del=await supabase.from('lead_import_options').delete().in('id',removed).eq('organization_id',organizationId);if(del.error)throw del.error;}
+ await loadImportOptions();$('importOptionsDialog').close();importMessage('Validation lists saved. Your Excel template will include these available values.');
+}
+
 function ensureWorkspacePicker() {
   const toolbar = document.querySelector('header .toolbar');
   if (!toolbar || $('workspacePicker')) return;
