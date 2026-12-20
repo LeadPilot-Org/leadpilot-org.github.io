@@ -3,7 +3,9 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const SUPABASE_URL = 'https://krtdhchiiqfbgewruksm.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_QWmvnWYL67uwzEvcBxz2MA_T3RRyF77';
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  // Avoid a stuck cross-tab Web Lock blocking session restoration on static GitHub Pages.
+  lock: async (_name, _acquireTimeout, fn) => await fn()
 });
 const $ = id => document.getElementById(id);
 const today = () => new Date().toISOString().slice(0, 10);
