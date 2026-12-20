@@ -262,7 +262,7 @@ function row(l, overview = false) {
   const id = esc(l.id);
   return overview
     ? '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc(l.company)+'</div></td><td>'+money(l.value,l.currency)+'</td><td><b>'+score(l)+'</b></td><td>'+esc(l.stage)+'</td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><button class="secondary" data-edit="'+id+'">Open</button></td></tr>'
-    : '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc([l.contact_name,l.email].filter(Boolean).join(' · '))+'</div></td><td>'+esc(l.company)+'</td><td>'+money(l.value,l.currency)+'</td><td><span class="status">'+priority(l)+'</span> '+score(l)+'</td><td>'+esc(l.stage)+'</td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><div class="actions"><button class="secondary" data-edit="'+id+'">Edit</button><button class="ghost" data-log="'+id+'">Log</button><button class="danger" data-delete="'+id+'">Delete</button></div></td></tr>';
+    : '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc([l.contact_name,l.email].filter(Boolean).join(' · '))+'</div></td><td>'+esc(l.company)+'</td><td>'+money(l.value,l.currency)+'</td><td><span class="status">'+priority(l)+'</span> '+score(l)+'</td><td><span class="status">'+esc(l.stage)+'</span></td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><div class="actions"><button class="secondary" data-edit="'+id+'">Edit</button><button class="secondary" data-status="'+id+'">Change status</button><button class="ghost" data-log="'+id+'">Log</button><button class="danger" data-delete="'+id+'">Delete</button></div></td></tr>';
 }
 async function loadData() {
   if (!organizationId) return;
@@ -282,7 +282,7 @@ async function loadData() {
 function add(l) {
   editing = l?.id || null; $('dialogTitle').textContent = l ? 'Edit lead' : 'Add lead';
   const f = $('leadForm'); f.reset();
-  const vals = {name:l?.name,company:l?.company,lead_name_ar:l?.lead_name_ar,source:l?.source,branch:l?.branch,region:l?.region,sector:l?.sector,segment:l?.segment,salesman_name:l?.salesman_name,sales_product:l?.sales_product,number_of_units:l?.number_of_units??'',contact_name:l?.contact_name,job_title:l?.job_title,email:l?.email,phone:l?.phone,contact_preferences:Array.isArray(l?.contact_preferences)?l.contact_preferences.join(', '):'',value:l?.value??0,currency:l?.currency??'USD',interest:l?.interest??'unknown',stage:l?.stage??'New',last:dateOnly(l?.last_contact_at),next:dateOnly(l?.next_follow_up_at),description:l?.description,notes:l?.notes};
+  const vals = {name:l?.name,company:l?.company,lead_name_ar:l?.lead_name_ar,source:l?.source,sales_product:l?.sales_product,segment:l?.segment,contact_name:l?.contact_name,job_title:l?.job_title,email:l?.email,phone:l?.phone,contact_preferences:Array.isArray(l?.contact_preferences)?l.contact_preferences.join(', '):'',value:l?.value??'',currency:l?.currency??'USD',interest:l?.interest??'unknown',last:dateOnly(l?.last_contact_at),next:dateOnly(l?.next_follow_up_at),description:l?.description};
   for (const k of Object.keys(vals)) f.elements[k].value = vals[k] ?? '';
   $('leadDialog').showModal();
 }
@@ -297,9 +297,11 @@ $('leadForm').onsubmit = async e => {
     return;
   }
   const f = new FormData(e.target), o = Object.fromEntries(f.entries());
-  const units=String(o.number_of_units||'').trim();
-  if(units&&(!/^\d+$/.test(units)||!Number.isSafeInteger(Number(units)))){errorBox.textContent='Number of units must be a whole number of zero or more.';errorBox.classList.remove('hidden');return}
-  const payload = { organization_id:organizationId, created_by:user.id, name:String(o.name||'').trim(), company:o.company||null, lead_name_ar:String(o.lead_name_ar||'').trim()||null, source:String(o.source||'').trim()||null, branch:String(o.branch||'').trim()||null, region:String(o.region||'').trim()||null, sector:String(o.sector||'').trim()||null, segment:String(o.segment||'').trim()||null, salesman_name:String(o.salesman_name||'').trim()||null, sales_product:String(o.sales_product||'').trim()||null, number_of_units:units?Number(units):null, contact_name:String(o.contact_name||'').trim()||null, job_title:String(o.job_title||'').trim()||null, contact_preferences:String(o.contact_preferences||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean), description:String(o.description||'').trim()||null, email:String(o.email||'').trim()||null, phone:String(o.phone||'').trim()||null, value:Math.max(0,Number(o.value)||0), currency:o.currency, interest:o.interest, stage:o.stage, last_contact_at:toIso(o.last), next_follow_up_at:toIso(o.next), notes:o.notes||null };
+  const rawValue=String(o.value??'').trim(),email=String(o.email||'').trim(),phone=String(o.phone||'').trim();
+  if(!String(o.name||'').trim()||String(o.name).trim().length>50){errorBox.textContent='Lead name is required and must be 50 characters or fewer.';errorBox.classList.remove('hidden');return}
+  if(!rawValue||!Number.isFinite(Number(rawValue))||Number(rawValue)<0){errorBox.textContent='Enter a valid deal value of zero or more.';errorBox.classList.remove('hidden');return}
+  if(!email&&!phone){errorBox.textContent='Enter an email address or a phone number.';errorBox.classList.remove('hidden');return}
+  const payload = { organization_id:organizationId, created_by:user.id, name:String(o.name||'').trim(), company:String(o.company||'').trim()||null, lead_name_ar:String(o.lead_name_ar||'').trim()||null, source:String(o.source||'').trim()||null, sales_product:String(o.sales_product||'').trim()||null, segment:String(o.segment||'').trim()||null, contact_name:String(o.contact_name||'').trim()||null, job_title:String(o.job_title||'').trim()||null, contact_preferences:String(o.contact_preferences||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean), description:String(o.description||'').trim()||null, email:email||null, phone:phone||null, value:Number(rawValue), currency:o.currency, interest:o.interest, last_contact_at:toIso(o.last), next_follow_up_at:toIso(o.next) };
   if (!payload.name) {
     errorBox.textContent = 'Please enter the lead name.';
     errorBox.classList.remove('hidden');
