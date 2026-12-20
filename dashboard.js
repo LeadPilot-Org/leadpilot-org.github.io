@@ -125,7 +125,22 @@ async function logLead(id) {
   } catch(e) { setNotice('Could not save follow-up: '+e.message,true); }
   finally { setBusy(false); }
 }
-async function completeTask(id) {\n  const t=state.tasks.find(x=>x.id===id); if(!t||busy)return; setBusy(true);\n  try { const r=await supabase.from('tasks').update({completed_at:new Date().toISOString()}).eq('id',id).eq('organization_id',organizationId); if(r.error)throw r.error; await loadData(); }\n  catch(e){setNotice('Could not complete task: '+e.message,true)} finally{setBusy(false)}\n}\nasync function deleteTask(id) {\n  if(currentRole!=='owner'&&currentRole!=='admin'){setNotice('Only workspace owners and admins can delete tasks.',true);return}\n  if(!confirm('Delete this task?'))return; setBusy(true);\n  try { const r=await supabase.from('tasks').delete().eq('id',id).eq('organization_id',organizationId); if(r.error)throw r.error; await loadData(); }\n  catch(e){setNotice('Could not delete task: '+e.message,true)} finally{setBusy(false)}\n}\n$('taskForm').onsubmit=async e=>{e.preventDefault();if(busy)return;const f=new FormData(e.target);const title=String(f.get('title')||'').trim();if(!title)return;const due=String(f.get('due_at')||'');const lead=String(f.get('lead_id')||'');setBusy(true);\n  try {const r=await supabase.from('tasks').insert({organization_id:organizationId,title,description:String(f.get('description')||'').trim()||null,lead_id:lead||null,due_at:due?toIso(due):null,created_by:user.id});if(r.error)throw r.error;e.target.reset();await loadData();}\n  catch(err){setNotice('Could not create task: '+err.message,true)}finally{setBusy(false)}\n};\nasync function deleteLead(id) {
+async function completeTask(id) {
+  const t=state.tasks.find(x=>x.id===id); if(!t||busy)return; setBusy(true);
+  try { const r=await supabase.from('tasks').update({completed_at:new Date().toISOString()}).eq('id',id).eq('organization_id',organizationId); if(r.error)throw r.error; await loadData(); }
+  catch(e){setNotice('Could not complete task: '+e.message,true)} finally{setBusy(false)}
+}
+async function deleteTask(id) {
+  if(currentRole!=='owner'&&currentRole!=='admin'){setNotice('Only workspace owners and admins can delete tasks.',true);return}
+  if(!confirm('Delete this task?'))return; setBusy(true);
+  try { const r=await supabase.from('tasks').delete().eq('id',id).eq('organization_id',organizationId); if(r.error)throw r.error; await loadData(); }
+  catch(e){setNotice('Could not delete task: '+e.message,true)} finally{setBusy(false)}
+}
+$('taskForm').onsubmit=async e=>{e.preventDefault();if(busy)return;const f=new FormData(e.target);const title=String(f.get('title')||'').trim();if(!title)return;const due=String(f.get('due_at')||'');const lead=String(f.get('lead_id')||'');setBusy(true);
+  try {const r=await supabase.from('tasks').insert({organization_id:organizationId,title,description:String(f.get('description')||'').trim()||null,lead_id:lead||null,due_at:due?toIso(due):null,created_by:user.id});if(r.error)throw r.error;e.target.reset();await loadData();}
+  catch(err){setNotice('Could not create task: '+err.message,true)}finally{setBusy(false)}
+};
+async function deleteLead(id) {
   const l=state.leads.find(x=>x.id===id); if(!l||busy||!confirm('Delete '+l.name+' and its linked activity/task history?')) return;
   setBusy(true);
   try { const r=await supabase.from('leads').delete().eq('id',id).eq('organization_id',organizationId); if(r.error)throw r.error; await loadData(); }
@@ -136,7 +151,9 @@ document.addEventListener('click', e => {
   const g=e.target.closest('[data-go]'); if(g)show(g.dataset.go);
   const ed=e.target.closest('[data-edit]'); if(ed)add(state.leads.find(l=>l.id===ed.dataset.edit));
   const lg=e.target.closest('[data-log]'); if(lg)logLead(lg.dataset.log);
-  const del=e.target.closest('[data-delete]'); if(del)deleteLead(del.dataset.delete);\n  const done=e.target.closest('[data-task-done]'); if(done)completeTask(done.dataset.taskDone);\n  const taskDel=e.target.closest('[data-task-delete]'); if(taskDel)deleteTask(taskDel.dataset.taskDelete);
+  const del=e.target.closest('[data-delete]'); if(del)deleteLead(del.dataset.delete);
+  const done=e.target.closest('[data-task-done]'); if(done)completeTask(done.dataset.taskDone);
+  const taskDel=e.target.closest('[data-task-delete]'); if(taskDel)deleteTask(taskDel.dataset.taskDelete);
 });
 $('addTop').onclick=$('addBtn').onclick=()=>add();
 $('cancel').onclick=()=>$('leadDialog').close();
