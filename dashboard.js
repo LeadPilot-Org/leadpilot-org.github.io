@@ -27,7 +27,7 @@ $('themeToggle')?.addEventListener('click', () => {
 const today = () => new Date().toISOString().slice(0, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user = null, organizations = [], organizationId = null, currentRole = 'member', state = { leads: [], logs: [], tasks: [] }, editing = null, busy = false;
-let importOptions = [], preparedImport = [], xlsxPromise = null;
+let importOptions = [], preparedImport = [], xlsxPromise = null; let statusLeadId = null;
 
 function updateAuthControl() {
   const control = $('authControl'); if (!control) return;
@@ -352,6 +352,31 @@ $('taskForm').onsubmit=async e=>{e.preventDefault();if(busy)return;const f=new F
   try {const r=await supabase.from('tasks').insert({organization_id:organizationId,title,description:String(f.get('description')||'').trim()||null,lead_id:lead||null,due_at:due?toIso(due):null,created_by:user.id});if(r.error)throw r.error;e.target.reset();await loadData();}
   catch(err){setNotice('Could not create task: '+err.message,true)}finally{setBusy(false)}
 };
+function beginStatusChange(id) {
+  const lead=state.leads.find(x=>x.id===id); if(!lead||busy)return;
+  statusLeadId=id;
+  $('statusLeadName').textContent=lead.name+' · Current status: '+lead.stage;
+  $('statusNext').value=lead.stage;
+  $('statusComment').value='';
+  $('statusFormError').classList.add('hidden'); $('statusFormError').textContent='';
+  $('statusDialog').showModal();
+}
+$('closeStatus').onclick=$('cancelStatus').onclick=()=>$('statusDialog').close();
+$('statusForm').onsubmit=async event=>{
+  event.preventDefault();
+  const lead=state.leads.find(x=>x.id===statusLeadId),next=$('statusNext').value,comment=$('statusComment').value.trim(),errorBox=$('statusFormError');
+  errorBox.classList.add('hidden');errorBox.textContent='';
+  if(!lead)return;
+  if(!comment){errorBox.textContent='A comment is required to change the lead status.';errorBox.classList.remove('hidden');$('statusComment').focus();return;}
+  if(next===lead.stage){errorBox.textContent='Choose a different status before saving.';errorBox.classList.remove('hidden');return;}
+  const save=$('saveStatus');save.textContent='Saving…';setBusy(true);
+  try{
+    const result=await supabase.rpc('change_lead_status',{p_lead_id:lead.id,p_new_status:next,p_comment:comment});
+    if(result.error)throw result.error;
+    $('statusDialog').close();await loadData();
+  }catch(error){errorBox.textContent='Could not change status: '+(error?.message||String(error));errorBox.classList.remove('hidden');}
+  finally{setBusy(false);save.textContent='Save status';}
+};
 async function deleteLead(id) {
   const l=state.leads.find(x=>x.id===id); if(!l||busy||!confirm('Delete '+l.name+' and its linked activity/task history?')) return;
   setBusy(true);
@@ -362,6 +387,7 @@ document.addEventListener('click', e => {
   const n=e.target.closest('[data-page]'); if(n)show(n.dataset.page);
   const g=e.target.closest('[data-go]'); if(g)show(g.dataset.go);
   const ed=e.target.closest('[data-edit]'); if(ed)add(state.leads.find(l=>l.id===ed.dataset.edit));
+  const st=e.target.closest('[data-status]'); if(st)beginStatusChange(st.dataset.status);
   const lg=e.target.closest('[data-log]'); if(lg)logLead(lg.dataset.log);
   const del=e.target.closest('[data-delete]'); if(del)deleteLead(del.dataset.delete);
   const done=e.target.closest('[data-task-done]'); if(done)completeTask(done.dataset.taskDone);
