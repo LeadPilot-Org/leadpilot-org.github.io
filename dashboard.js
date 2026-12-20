@@ -277,14 +277,8 @@ async function init() {
     currentRole = selectedWorkspace.role || 'member';
     document.body.classList.remove('auth-pending');
     ensureWorkspacePicker(); renderWorkspacePicker();
-    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(selectedWorkspace.organizations?.name||'Business');
-    $('notice').classList.remove('hidden');
-    $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
     setNotice('Loading your leads and workspace activity…');
     await withTimeout(loadData(), 'Loading workspace data');
-    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(organizations.find(o => o.organization_id === organizationId)?.organizations?.name||'Business');
-    $('notice').classList.remove('hidden');
-    $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
   } catch (err) {
     console.error('LeadPilot startup failed:', err);
     $('authGateStatus').textContent = 'Could not verify your sign-in. Use the sign-in link or refresh the page.';
