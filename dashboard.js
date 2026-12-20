@@ -97,18 +97,19 @@ function add(l) {
   $('leadDialog').showModal();
 }
 $('leadForm').onsubmit = async e => {
-  e.preventDefault(); if (busy) return;
+  e.preventDefault();
   const errorBox = $('leadFormError');
   errorBox.classList.add('hidden'); errorBox.textContent = '';
+  if (busy) return;
+  if (!user?.id || !organizationId) {
+    errorBox.textContent = 'Your sign-in or workspace session is not ready. Please refresh the page, sign in again, and retry.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
   const f = new FormData(e.target), o = Object.fromEntries(f.entries());
   const payload = { organization_id:organizationId, created_by:user.id, name:String(o.name||'').trim(), company:o.company||null, email:o.email||null, phone:o.phone||null, value:Math.max(0,Number(o.value)||0), currency:o.currency, interest:o.interest, stage:o.stage, last_contact_at:toIso(o.last), next_follow_up_at:toIso(o.next), notes:o.notes||null };
   if (!payload.name) {
     errorBox.textContent = 'Please enter the lead name.';
-    errorBox.classList.remove('hidden');
-    return;
-  }
-  if (!organizationId || !user?.id) {
-    errorBox.textContent = 'Your workspace session is not ready. Refresh the page and sign in again.';
     errorBox.classList.remove('hidden');
     return;
   }
@@ -172,7 +173,7 @@ document.addEventListener('click', e => {
   const done=e.target.closest('[data-task-done]'); if(done)completeTask(done.dataset.taskDone);
   const taskDel=e.target.closest('[data-task-delete]'); if(taskDel)deleteTask(taskDel.dataset.taskDelete);
 });
-$('addTop').onclick=$('addBtn').onclick=()=>add();
+$('addTop').onclick=$('addBtn').onclick=()=>{ if(!user?.id || !organizationId){ setNotice('Your workspace is still connecting. Wait a moment, then refresh and sign in again if this continues.',true); return; } add(); };
 $('cancel').onclick=()=>$('leadDialog').close();
 ['search','priorityFilter','stageFilter'].forEach(id=>$(id).addEventListener('input',render));
 $('importBtn').onclick=()=>$('csv').click();
