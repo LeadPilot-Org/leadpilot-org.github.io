@@ -98,17 +98,34 @@ function add(l) {
 }
 $('leadForm').onsubmit = async e => {
   e.preventDefault(); if (busy) return;
+  const errorBox = $('leadFormError');
+  errorBox.classList.add('hidden'); errorBox.textContent = '';
   const f = new FormData(e.target), o = Object.fromEntries(f.entries());
-  const payload = { organization_id:organizationId, name:o.name.trim(), company:o.company||null, email:o.email||null, phone:o.phone||null, value:Math.max(0,Number(o.value)||0), currency:o.currency, interest:o.interest, stage:o.stage, last_contact_at:toIso(o.last), next_follow_up_at:toIso(o.next), notes:o.notes||null };
+  const payload = { organization_id:organizationId, created_by:user.id, name:String(o.name||'').trim(), company:o.company||null, email:o.email||null, phone:o.phone||null, value:Math.max(0,Number(o.value)||0), currency:o.currency, interest:o.interest, stage:o.stage, last_contact_at:toIso(o.last), next_follow_up_at:toIso(o.next), notes:o.notes||null };
+  if (!payload.name) {
+    errorBox.textContent = 'Please enter the lead name.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  if (!organizationId || !user?.id) {
+    errorBox.textContent = 'Your workspace session is not ready. Refresh the page and sign in again.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
   setBusy(true);
   try {
     const result = editing
       ? await supabase.from('leads').update(payload).eq('id',editing).eq('organization_id',organizationId).select().single()
       : await supabase.from('leads').insert(payload).select().single();
     if (result.error) throw result.error;
+    if (!result.data) throw new Error('The database returned no saved lead. Please retry.');
     $('leadDialog').close(); await loadData();
-  } catch(err) { setNotice('Could not save lead: '+err.message,true); }
-  finally { setBusy(false); }
+  } catch(err) {
+    console.error('LeadPilot save lead failed:', err);
+    const detail = [err.message, err.code ? 'Code: '+err.code : '', err.details || '', err.hint ? 'Hint: '+err.hint : ''].filter(Boolean).join(' · ');
+    errorBox.textContent = 'Could not save lead: ' + detail;
+    errorBox.classList.remove('hidden');
+  } finally { setBusy(false); }
 };
 async function logLead(id) {
   const l = state.leads.find(x=>x.id===id); if (!l || busy) return;
