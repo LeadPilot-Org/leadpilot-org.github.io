@@ -281,7 +281,7 @@ async function loadData() {
 function add(l) {
   editing = l?.id || null; $('dialogTitle').textContent = l ? 'Edit lead' : 'Add lead';
   const f = $('leadForm'); f.reset();
-  const vals = {name:l?.name,company:l?.company,email:l?.email,phone:l?.phone,value:l?.value??0,currency:l?.currency??'USD',interest:l?.interest??'unknown',stage:l?.stage??'New',last:dateOnly(l?.last_contact_at),next:dateOnly(l?.next_follow_up_at),notes:l?.notes};
+  const vals = {name:l?.name,company:l?.company,lead_name_ar:l?.lead_name_ar,source:l?.source,branch:l?.branch,region:l?.region,sector:l?.sector,segment:l?.segment,salesman_name:l?.salesman_name,sales_product:l?.sales_product,number_of_units:l?.number_of_units??'',contact_name:l?.contact_name,job_title:l?.job_title,email:l?.email,phone:l?.phone,contact_preferences:Array.isArray(l?.contact_preferences)?l.contact_preferences.join(', '):'',value:l?.value??0,currency:l?.currency??'USD',interest:l?.interest??'unknown',stage:l?.stage??'New',last:dateOnly(l?.last_contact_at),next:dateOnly(l?.next_follow_up_at),description:l?.description,notes:l?.notes};
   for (const k of Object.keys(vals)) f.elements[k].value = vals[k] ?? '';
   $('leadDialog').showModal();
 }
@@ -296,7 +296,9 @@ $('leadForm').onsubmit = async e => {
     return;
   }
   const f = new FormData(e.target), o = Object.fromEntries(f.entries());
-  const payload = { organization_id:organizationId, created_by:user.id, name:String(o.name||'').trim(), company:o.company||null, email:o.email||null, phone:o.phone||null, value:Math.max(0,Number(o.value)||0), currency:o.currency, interest:o.interest, stage:o.stage, last_contact_at:toIso(o.last), next_follow_up_at:toIso(o.next), notes:o.notes||null };
+  const units=String(o.number_of_units||'').trim();
+  if(units&&(!/^\d+$/.test(units)||!Number.isSafeInteger(Number(units)))){errorBox.textContent='Number of units must be a whole number of zero or more.';errorBox.classList.remove('hidden');return}
+  const payload = { organization_id:organizationId, created_by:user.id, name:String(o.name||'').trim(), company:o.company||null, lead_name_ar:String(o.lead_name_ar||'').trim()||null, source:String(o.source||'').trim()||null, branch:String(o.branch||'').trim()||null, region:String(o.region||'').trim()||null, sector:String(o.sector||'').trim()||null, segment:String(o.segment||'').trim()||null, salesman_name:String(o.salesman_name||'').trim()||null, sales_product:String(o.sales_product||'').trim()||null, number_of_units:units?Number(units):null, contact_name:String(o.contact_name||'').trim()||null, job_title:String(o.job_title||'').trim()||null, contact_preferences:String(o.contact_preferences||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean), description:String(o.description||'').trim()||null, email:String(o.email||'').trim()||null, phone:String(o.phone||'').trim()||null, value:Math.max(0,Number(o.value)||0), currency:o.currency, interest:o.interest, stage:o.stage, last_contact_at:toIso(o.last), next_follow_up_at:toIso(o.next), notes:o.notes||null };
   if (!payload.name) {
     errorBox.textContent = 'Please enter the lead name.';
     errorBox.classList.remove('hidden');
