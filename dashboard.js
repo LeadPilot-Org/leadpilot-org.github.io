@@ -367,20 +367,37 @@ document.addEventListener('click', e => {
 $('addTop').onclick=$('addBtn').onclick=()=>{ if(!user?.id || !organizationId){ setNotice('Your workspace is still connecting. Wait a moment, then refresh and sign in again if this continues.',true); return; } add(); };
 $('cancel').onclick=()=>$('leadDialog').close();
 ['search','priorityFilter','stageFilter'].forEach(id=>$(id).addEventListener('input',render));
-$('importBtn').onclick=()=>$('csv').click();
-function parseCSV(t) { let rows=[],r=[],v='',q=false; for(let i=0;i<t.length;i++){let c=t[i];if(c==='"'&&q&&t[i+1]==='"'){v+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){r.push(v);v=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&t[i+1]==='\n')i++;r.push(v);if(r.some(x=>x.trim()))rows.push(r);r=[];v=''}else v+=c}r.push(v);if(r.some(x=>x.trim()))rows.push(r);return rows; }
-$('csv').onchange = async e => {
-  const file=e.target.files[0]; if(!file)return;
-  try {
-    const rows=parseCSV(await file.text()), heads=rows.shift().map(x=>x.trim().toLowerCase()), ix=k=>heads.indexOf(k);
-    const added=rows.map(r=>({organization_id:organizationId,name:(r[ix('name')]||r[ix('full_name')]||'').trim(),company:r[ix('company')]||null,email:r[ix('email')]||null,phone:r[ix('phone')]||null,value:Math.max(0,Number(r[ix('value')]||r[ix('amount')]||0)),currency:r[ix('currency')]||'USD',stage:['New','Contacted','Qualified','Viewing','Proposal','Won','Lost'].includes(r[ix('stage')])?r[ix('stage')]:'New',interest:['low','medium','high'].includes((r[ix('interest')]||'').toLowerCase())?(r[ix('interest')]||'').toLowerCase():'unknown',last_contact_at:toIso(r[ix('last')]||''),next_follow_up_at:toIso(r[ix('next')]||''),notes:r[ix('notes')]||null})).filter(l=>l.name);
-    if(!added.length)throw Error('No rows with a name column found');
-    const result=await supabase.from('leads').insert(added); if(result.error)throw result.error;
-    await loadData(); alert('Imported '+added.length+' leads into this workspace.');
-  } catch(err){alert('Import failed: '+err.message)} e.target.value='';
+
+$('importBtn').onclick=async()=>{
+ preparedImport={valid:[],problems:[]};$('importSummary').classList.add('hidden');$('importPreview').classList.add('hidden');$('importValidButton').disabled=true;$('importValidButton').textContent='Import valid rows';$('importFile').value='';
+ try{await loadImportOptions();$('importDialog').showModal()}catch(err){setNotice('Could not load import validation lists: '+err.message,true)}
+};
+$('closeImport').onclick=$('cancelImport').onclick=()=>$('importDialog').close();
+$('importFile').onchange=()=>{preparedImport={valid:[],problems:[]};$('importValidButton').disabled=true;$('importValidButton').textContent='Import valid rows';if($('importFile').files[0])validateLeadImport()};
+$('downloadLeadTemplate').onclick=async()=>{try{await downloadLeadTemplate()}catch(err){importMessage(err?.message||String(err),true)}};
+$('manageImportOptions').onclick=()=>{fillImportOptionsForm();$('importOptionsStatus').classList.add('hidden');$('importOptionsDialog').showModal()};
+$('closeImportOptions').onclick=$('cancelImportOptions').onclick=()=>$('importOptionsDialog').close();
+$('saveImportOptions').onclick=async()=>{
+ try{await saveImportOptions()}
+ catch(err){const b=$('importOptionsStatus');b.textContent=err?.message||String(err);b.classList.remove('hidden');b.style.borderColor='#c43f52';b.style.background='#fff1f2';b.style.color='#a52b3d'}
+};
+$('importValidButton').onclick=async()=>{
+ if(!preparedImport.valid.length||busy)return;
+ const button=$('importValidButton'),batch=preparedImport.valid.slice();button.textContent='Adding leads…';setBusy(true);
+ try{
+  const result=await supabase.from('leads').insert(batch).select('id');
+  if(result.error)throw result.error;
+  const inserted=result.data?.length??batch.length;
+  await loadData();preparedImport={valid:[],problems:[]};
+  $('importPreview').classList.add('hidden');importMessage('Successfully added '+inserted+' '+(inserted===1?'lead':'leads')+'.');
+  button.textContent='Import complete';
+ }catch(error){
+  button.textContent='Retry import';
+  importMessage('Could not add leads: '+(error?.message||String(error)),true);
+ }finally{setBusy(false);if(!preparedImport.valid.length)button.disabled=true;}
 };
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
-$('exportBtn').onclick=()=>{const cols=['name','company','email','phone','value','currency','stage','interest','last_contact_at','next_follow_up_at','notes'];const data=[cols.join(','),...state.leads.map(l=>cols.map(k=>csvCell(k.endsWith('_at')?dateOnly(l[k]):l[k])).join(','))].join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download='leadpilot-leads.csv';a.click();URL.revokeObjectURL(a.href)};
+$('exportBtn').onclick=()=>{const cols=['name','lead_name_ar','source','salesman_name','sales_product','sector','branch','region','number_of_units','segment','contact_name','job_title','email','phone','contact_preferences','description','company','value','currency','stage','interest','last_contact_at','next_follow_up_at','notes'];const data=[cols.join(','),...state.leads.map(l=>cols.map(k=>csvCell(k.endsWith('_at')?dateOnly(l[k]):Array.isArray(l[k])?l[k].join('; '):l[k])).join(','))].join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download='leadpilot-leads.csv';a.click();URL.revokeObjectURL(a.href)};
 $('generate').onclick=()=>{const l=state.leads.find(x=>x.id===$('draftLead').value);if(!l){alert('Add or import a lead first.');return}const ctx=$('context').value.trim(),s=$('situation').value,hello='Hi '+l.name.split(' ')[0]+',';const body={gentle:'I wanted to check whether you are still exploring your options. I would be happy to help with any questions.',viewing:'Thank you for taking the time to view the option. I would love to hear your thoughts and answer any questions.',quiet:'I know priorities change, so I wanted to check whether this is still something you would like to explore.',details:'I can share more details and help you compare the options that best match your requirements.'}[s];$('draft').value=$('channel').value==='Email'?'Subject: Following up on your enquiry\n\n'+hello+'\n\n'+body+(ctx?'\n\n'+ctx:'')+'\n\nWould a quick conversation this week be useful?\n\nBest regards':' '+hello+'\n\n'+body+(ctx?'\n\n'+ctx:'')+'\n\nWould a quick conversation this week be useful?';$('copyStatus').textContent='Review and personalize before sending.'};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('draft').value);$('copyStatus').textContent='Copied to clipboard.'}catch{$('draft').select();$('copyStatus').textContent='Select and copy manually.'}};
 $('clear').onclick=()=>alert('Workspace data is stored securely in Supabase. Use lead deletion or contact your workspace administrator for data removal.');
