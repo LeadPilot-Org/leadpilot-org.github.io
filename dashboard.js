@@ -27,7 +27,7 @@ $('themeToggle')?.addEventListener('click', () => {
 const today = () => new Date().toISOString().slice(0, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user = null, organizations = [], organizationId = null, currentRole = 'member', state = { leads: [], logs: [], tasks: [] }, editing = null, busy = false;
-let importOptions = [], preparedImport = [], xlsxPromise = null; let statusLeadId = null;
+let importOptions = [], preparedImport = [], xlsxPromise = null; let statusLeadId = null; let activeActionMenu=null,actionMenuTrigger=null,detailLeadId=null,activityLeadId=null;
 
 function updateAuthControl() {
   const control = $('authControl'); if (!control) return;
@@ -262,7 +262,7 @@ function row(l, overview = false) {
   const id = esc(l.id);
   return overview
     ? '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc(l.company)+'</div></td><td>'+money(l.value,l.currency)+'</td><td><b>'+score(l)+'</b></td><td>'+esc(l.stage)+'</td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><button class="secondary" data-edit="'+id+'">Open</button></td></tr>'
-    : '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc([l.contact_name,l.email].filter(Boolean).join(' · '))+'</div></td><td>'+esc(l.company)+'</td><td>'+money(l.value,l.currency)+'</td><td><span class="status">'+priority(l)+'</span> '+score(l)+'</td><td><span class="status">'+esc(l.stage)+'</span></td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><div class="actions"><button class="secondary" data-edit="'+id+'">Edit</button><button class="secondary" data-status="'+id+'">Change status</button><button class="ghost" data-log="'+id+'">Log</button><button class="danger" data-delete="'+id+'">Delete</button></div></td></tr>';
+    : '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc([l.contact_name,l.email].filter(Boolean).join(' · '))+'</div></td><td>'+esc(l.company)+'</td><td>'+money(l.value,l.currency)+'</td><td><span class="status">'+priority(l)+'</span> '+score(l)+'</td><td><span class="status">'+esc(l.stage)+'</span></td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><button type="button" class="action-menu-trigger" data-action-menu="'+id+'" aria-label="Actions for '+esc(l.name)+'" aria-haspopup="menu" aria-expanded="false">⋯</button></td></tr>';
 }
 async function loadData() {
   if (!organizationId) return;
@@ -322,21 +322,85 @@ $('leadForm').onsubmit = async e => {
     errorBox.classList.remove('hidden');
   } finally { setBusy(false); }
 };
-async function logLead(id) {
-  const l = state.leads.find(x=>x.id===id); if (!l || busy) return;
-  const body = prompt('Add a short note about this follow-up (optional):','Follow-up completed');
-  if (body === null) return;
-  setBusy(true);
-  try {
-    const now = new Date().toISOString();
-    const a = await supabase.from('activities').insert({organization_id:organizationId,lead_id:id,user_id:user.id,activity_type:'follow_up',subject:'Follow-up logged',body:body||null,occurred_at:now});
-    if (a.error) throw a.error;
-    const u = await supabase.from('leads').update({last_contact_at:now}).eq('id',id).eq('organization_id',organizationId);
-    if (u.error) throw u.error;
-    await loadData(); alert('Follow-up saved to your workspace.');
-  } catch(e) { setNotice('Could not save follow-up: '+e.message,true); }
-  finally { setBusy(false); }
+function closeRowActionMenu(restore=false){
+ if(activeActionMenu)activeActionMenu.remove();
+ if(actionMenuTrigger){actionMenuTrigger.setAttribute('aria-expanded','false');if(restore)actionMenuTrigger.focus();}
+ activeActionMenu=null;actionMenuTrigger=null;
 }
+function toggleRowActionMenu(trigger){
+ if(activeActionMenu&&actionMenuTrigger===trigger){closeRowActionMenu(true);return;}
+ closeRowActionMenu();
+ const id=trigger.dataset.actionMenu;
+ const menu=document.createElement('div');menu.className='action-popover';menu.setAttribute('role','menu');
+ const actions=[['view','◉','View',''],['edit','✎','Edit',''],['status','↻','Change status',''],['log','☷','Log activity',''],['delete','🗑','Delete','delete-action']];
+ menu.innerHTML=actions.map(item=>'<button type="button" role="menuitem" class="'+item[3]+'" data-row-action="'+item[0]+'" data-lead="'+id+'"><span aria-hidden="true">'+item[1]+'</span><span>'+item[2]+'</span></button>').join('');
+ const rect=trigger.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.right-190,window.innerWidth-198))+'px';menu.style.top=Math.min(rect.bottom+4,window.innerHeight-230)+'px';
+ document.body.append(menu);activeActionMenu=menu;actionMenuTrigger=trigger;trigger.setAttribute('aria-expanded','true');
+ menu.querySelector('[role="menuitem"]')?.focus();
+}
+function leadDetailFields(lead){
+ const prefs=Array.isArray(lead.contact_preferences)?lead.contact_preferences.join(', '):lead.contact_preferences;
+ const fields=[
+  ['Lead name EN',lead.name],['Lead name AR',lead.lead_name_ar],['Status',lead.stage],['Company',lead.company],
+  ['Deal value',money(lead.value,lead.currency)],['Source',lead.source],['Branch',lead.branch],['Region',lead.region],
+  ['Sector',lead.sector],['Segment',lead.segment],['Salesman',lead.salesman_name],['Sales product',lead.sales_product],
+  ['Number of units',lead.number_of_units],['Contact person',lead.contact_name],['Job title',lead.job_title],
+  ['Email',lead.email],['Phone',lead.phone],['Contact preferences',prefs],['Description',lead.description]
+ ];
+ return '<div class="lead-card-grid">'+fields.map(pair=>'<div class="lead-field"><b>'+esc(pair[0])+'</b><span>'+esc(pair[1]??'—')+'</span></div>').join('')+'</div>';
+}
+async function fetchAllLeadActivities(id){
+ const all=[],pageSize=500;let offset=0;
+ while(true){
+  const result=await supabase.from('activities').select('id,organization_id,lead_id,user_id,activity_type,subject,body,occurred_at,created_at').eq('organization_id',organizationId).eq('lead_id',id).order('occurred_at',{ascending:true}).order('created_at',{ascending:true}).range(offset,offset+pageSize-1);
+  if(result.error)throw result.error;
+  const page=result.data||[];all.push(...page);
+  if(page.length<pageSize)break;
+  offset+=pageSize;
+ }
+ return all;
+}
+function renderLeadActivity(items){
+ const list=$('leadActivityList');
+ if(!items.length){list.innerHTML='<div class="task">No activity yet.</div>';return;}
+ list.innerHTML=items.map(item=>{
+  const author=item.user_id?(item.user_id===user?.id?'You':'Workspace member'):'System';
+  const kind=item.activity_type==='status_change'?'Status change':String(item.activity_type||'Activity').replace(/_/g,' ').replace(/^./,x=>x.toUpperCase());
+  const date=new Date(item.occurred_at||item.created_at);
+  const timestamp=Number.isNaN(date.getTime())?'Date unavailable':date.toLocaleString();
+  return '<article class="activity-item"><div class="activity-meta"><span>'+esc(author)+' · '+esc(kind)+'</span><time>'+esc(timestamp)+'</time></div><h3>'+esc(item.subject||kind)+'</h3><p>'+esc(item.body||'No additional details.')+'</p></article>';
+ }).join('');
+}
+async function showLeadDetails(id){
+ const lead=state.leads.find(x=>x.id===id);if(!lead)return;
+ detailLeadId=id;$('leadDetailCard').innerHTML=leadDetailFields(lead);$('leadActivityList').innerHTML='<div class="muted">Loading activity…</div>';
+ $('leadDetailDialog').showModal();
+ try{const items=await fetchAllLeadActivities(id);if(detailLeadId===id)renderLeadActivity(items);}
+ catch(error){$('leadActivityList').innerHTML='<div class="notice" role="alert">Could not load activity: '+esc(error?.message||String(error))+'</div>';}
+}
+function beginLogActivity(id){
+ const lead=state.leads.find(x=>x.id===id);if(!lead||busy)return;
+ activityLeadId=id;$('activityLeadLabel').textContent='Lead: '+lead.name;
+ $('activityType').value='call';$('activitySubject').value='';$('activityBody').value='';
+ $('activityFormError').classList.add('hidden');$('activityFormError').textContent='';$('activityDialog').showModal();
+}
+$('closeLeadDetail').onclick=()=>$('leadDetailDialog').close();
+$('closeActivity').onclick=$('cancelActivity').onclick=()=>$('activityDialog').close();
+$('activityForm').onsubmit=async event=>{
+ event.preventDefault();
+ const lead=state.leads.find(x=>x.id===activityLeadId),type=$('activityType').value,subject=$('activitySubject').value.trim(),body=$('activityBody').value.trim(),errorBox=$('activityFormError');
+ errorBox.classList.add('hidden');errorBox.textContent='';
+ if(!lead)return;
+ if(!subject||!body){errorBox.textContent='Enter a subject and activity details.';errorBox.classList.remove('hidden');return;}
+ const save=$('saveActivity');save.disabled=true;save.textContent='Saving…';
+ try{
+  const result=await supabase.rpc('log_lead_activity',{p_lead_id:lead.id,p_activity_type:type,p_subject:subject,p_body:body});
+  if(result.error)throw result.error;
+  $('activityDialog').close();await loadData();
+  if(detailLeadId===lead.id&&$('leadDetailDialog').open)renderLeadActivity(await fetchAllLeadActivities(lead.id));
+ }catch(error){errorBox.textContent='Could not save activity: '+(error?.message||String(error));errorBox.classList.remove('hidden');}
+ finally{save.disabled=false;save.textContent='Save activity';}
+};
 async function completeTask(id) {
   const t=state.tasks.find(x=>x.id===id); if(!t||busy)return; setBusy(true);
   try { const r=await supabase.from('tasks').update({completed_at:new Date().toISOString()}).eq('id',id).eq('organization_id',organizationId); if(r.error)throw r.error; await loadData(); }
@@ -384,11 +448,24 @@ async function deleteLead(id) {
   catch(e){setNotice('Could not delete lead: '+e.message,true)} finally{setBusy(false)}
 }
 document.addEventListener('click', e => {
+  const trigger=e.target.closest('[data-action-menu]');
+  if(trigger){toggleRowActionMenu(trigger);return;}
+  if(activeActionMenu&&!activeActionMenu.contains(e.target))closeRowActionMenu();
+  const action=e.target.closest('[data-row-action]');
+  if(action){
+    const id=action.dataset.lead,kind=action.dataset.rowAction;closeRowActionMenu();
+    if(kind==='view')showLeadDetails(id);
+    else if(kind==='edit')add(state.leads.find(l=>l.id===id));
+    else if(kind==='status')beginStatusChange(id);
+    else if(kind==='log')beginLogActivity(id);
+    else if(kind==='delete')deleteLead(id);
+    return;
+  }
   const n=e.target.closest('[data-page]'); if(n)show(n.dataset.page);
   const g=e.target.closest('[data-go]'); if(g)show(g.dataset.go);
   const ed=e.target.closest('[data-edit]'); if(ed)add(state.leads.find(l=>l.id===ed.dataset.edit));
   const st=e.target.closest('[data-status]'); if(st)beginStatusChange(st.dataset.status);
-  const lg=e.target.closest('[data-log]'); if(lg)logLead(lg.dataset.log);
+  const lg=e.target.closest('[data-log]'); if(lg)beginLogActivity(lg.dataset.log);
   const del=e.target.closest('[data-delete]'); if(del)deleteLead(del.dataset.delete);
   const done=e.target.closest('[data-task-done]'); if(done)completeTask(done.dataset.taskDone);
   const taskDel=e.target.closest('[data-task-delete]'); if(taskDel)deleteTask(taskDel.dataset.taskDelete);
