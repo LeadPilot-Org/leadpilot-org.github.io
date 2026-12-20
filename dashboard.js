@@ -239,6 +239,9 @@ async function init() {
     }
     user = session.user;
     updateAuthControl();
+    const customerBadge = $('customerBadge');
+    if (customerBadge) customerBadge.innerHTML = '<span>'+esc(user.email || 'Signed in customer')+'</span>';
+
     setNotice('Loading your workspace access…');
     const membershipResult = await withTimeout(
       supabase.from('memberships').select('organization_id,role,organizations(name,slug)').eq('user_id',user.id),
@@ -263,7 +266,7 @@ async function init() {
     $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
     setNotice('Loading your leads and workspace activity…');
     await withTimeout(loadData(), 'Loading workspace data');
-    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(organizations[0].organizations?.name||'Business');
+    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(organizations.find(o => o.organization_id === organizationId)?.organizations?.name||'Business');
     $('notice').classList.remove('hidden');
     $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
   } catch (err) {
