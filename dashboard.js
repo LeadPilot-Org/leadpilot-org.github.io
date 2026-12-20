@@ -8,6 +8,22 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   lock: async (_name, _acquireTimeout, fn) => await fn()
 });
 const $ = id => document.getElementById(id);
+function syncThemeControl() {
+  const button = $('themeToggle'); if (!button) return;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  button.setAttribute('aria-pressed', String(dark));
+  const icon = button.querySelector('.theme-icon'), label = button.querySelector('.theme-label');
+  if (icon) icon.textContent = dark ? '☀' : '☾';
+  if (label) label.textContent = dark ? 'Switch to light mode' : 'Switch to dark mode';
+}
+const savedTheme = localStorage.getItem('leadpilot-theme');
+document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
+syncThemeControl();
+$('themeToggle')?.addEventListener('click', () => {
+  document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('leadpilot-theme', document.documentElement.dataset.theme);
+  syncThemeControl();
+});
 const today = () => new Date().toISOString().slice(0, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user = null, organizations = [], organizationId = null, currentRole = 'member', state = { leads: [], logs: [], tasks: [] }, editing = null, busy = false;
