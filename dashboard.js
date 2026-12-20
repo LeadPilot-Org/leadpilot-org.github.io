@@ -60,10 +60,13 @@ function ensureWorkspacePicker() {
   if (!toolbar || $('workspacePicker')) return;
   const select = document.createElement('select'); select.id = 'workspacePicker'; select.setAttribute('aria-label','Active workspace');
   select.style.maxWidth = '190px'; select.style.fontSize = '12px';
-  select.onchange = async () => { organizationId = select.value; localStorage.setItem('leadpilot-workspace', organizationId); currentRole = organizations.find(o => o.organization_id === organizationId)?.role || 'member'; await loadData(); };
+  select.onchange = async () => { organizationId = select.value; localStorage.setItem('leadpilot-workspace', organizationId); currentRole = organizations.find(o => o.organization_id === organizationId)?.role || 'member'; renderWorkspacePicker(); await loadData(); };
   toolbar.prepend(select);
 }
 function renderWorkspacePicker() {
+  const selected = organizations.find(o => o.organization_id === organizationId);
+  const badge = $('workspaceBadge');
+  if (badge) badge.textContent = selected?.organizations?.name || 'Workspace';
   const s = $('workspacePicker'); if (!s) return;
   s.innerHTML = organizations.map(o => '<option value="'+o.organization_id+'">'+esc(o.organizations?.name || 'Workspace')+'</option>').join('');
   s.value = organizationId || '';
