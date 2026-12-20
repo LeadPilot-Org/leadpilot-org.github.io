@@ -261,7 +261,7 @@ function row(l, overview = false) {
   const id = esc(l.id);
   return overview
     ? '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc(l.company)+'</div></td><td>'+money(l.value,l.currency)+'</td><td><b>'+score(l)+'</b></td><td>'+esc(l.stage)+'</td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><button class="secondary" data-edit="'+id+'">Open</button></td></tr>'
-    : '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc(l.email)+'</div></td><td>'+esc(l.company)+'</td><td>'+money(l.value,l.currency)+'</td><td><span class="status">'+priority(l)+'</span> '+score(l)+'</td><td>'+esc(l.stage)+'</td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><div class="actions"><button class="secondary" data-edit="'+id+'">Edit</button><button class="ghost" data-log="'+id+'">Log</button><button class="danger" data-delete="'+id+'">Delete</button></div></td></tr>';
+    : '<tr><td><b>'+esc(l.name)+'</b><div class="muted">'+esc([l.contact_name,l.email].filter(Boolean).join(' · '))+'</div></td><td>'+esc(l.company)+'</td><td>'+money(l.value,l.currency)+'</td><td><span class="status">'+priority(l)+'</span> '+score(l)+'</td><td>'+esc(l.stage)+'</td><td>'+esc(dateOnly(l.next_follow_up_at)||'—')+'</td><td><div class="actions"><button class="secondary" data-edit="'+id+'">Edit</button><button class="ghost" data-log="'+id+'">Log</button><button class="danger" data-delete="'+id+'">Delete</button></div></td></tr>';
 }
 async function loadData() {
   if (!organizationId) return;
