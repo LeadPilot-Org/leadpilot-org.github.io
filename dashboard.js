@@ -230,8 +230,8 @@ async function init() {
     const session = sessionResult?.data?.session;
     if (sessionResult?.error) throw sessionResult.error;
     if (!session?.user) {
-      setNotice('You are not signed in. Redirecting to sign in…', true);
-      location.href = './auth.html';
+      $('authGateStatus').textContent = 'You are signed out. Opening sign in…';
+      location.replace('./auth.html');
       return;
     }
     user = session.user;
@@ -244,8 +244,8 @@ async function init() {
     if (membershipResult.error) throw membershipResult.error;
     organizations = membershipResult.data || [];
     if (!organizations.length) {
-      setNotice('No workspace is linked to this account. Redirecting to workspace setup…', true);
-      location.href = './auth.html';
+      $('authGateStatus').textContent = 'No workspace is linked to this account. Opening workspace setup…';
+      location.replace('./auth.html');
       return;
     }
     const requestedWorkspace = new URLSearchParams(location.search).get('workspace') || localStorage.getItem('leadpilot-workspace');
@@ -253,6 +253,7 @@ async function init() {
     organizationId = selectedWorkspace.organization_id;
     localStorage.setItem('leadpilot-workspace', organizationId);
     currentRole = selectedWorkspace.role || 'member';
+    document.body.classList.remove('auth-pending');
     ensureWorkspacePicker(); renderWorkspacePicker();
     $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(selectedWorkspace.organizations?.name||'Business');
     $('notice').classList.remove('hidden');
@@ -264,6 +265,7 @@ async function init() {
     $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
   } catch (err) {
     console.error('LeadPilot startup failed:', err);
+    $('authGateStatus').textContent = 'Could not verify your sign-in. Use the sign-in link or refresh the page.';
     setNotice('LeadPilot could not finish connecting: '+(err?.message||String(err))+'. Refresh the page. If this continues, share this message with support.', true);
   }
 }
