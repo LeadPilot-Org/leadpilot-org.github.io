@@ -12,6 +12,24 @@ const today = () => new Date().toISOString().slice(0, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user = null, organizations = [], organizationId = null, currentRole = 'member', state = { leads: [], logs: [], tasks: [] }, editing = null, busy = false;
 
+function updateAuthControl() {
+  const control = $('authControl'); if (!control) return;
+  if (!user) { control.textContent = 'Sign in'; control.href = './auth.html'; return; }
+  control.textContent = 'Sign out'; control.href = '#sign-out';
+  control.onclick = async event => {
+    event.preventDefault();
+    control.setAttribute('aria-busy','true'); control.textContent = 'Signing out…';
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      user = null; organizationId = null; organizations = [];
+      location.href = './auth.html';
+    } catch (error) {
+      control.removeAttribute('aria-busy'); control.textContent = 'Sign out';
+      setNotice('Could not sign out: '+(error?.message||String(error))+'. Please retry.', true);
+    }
+  };
+}
 function setNotice(text, error = false) {
   const n = $('notice'); n.textContent = text; n.classList.remove('hidden');
   n.style.borderColor = error ? '#8c4654' : '#38634f';
@@ -42,7 +60,7 @@ function ensureWorkspacePicker() {
   if (!toolbar || $('workspacePicker')) return;
   const select = document.createElement('select'); select.id = 'workspacePicker'; select.setAttribute('aria-label','Active workspace');
   select.style.maxWidth = '190px'; select.style.fontSize = '12px';
-  select.onchange = async () => { organizationId = select.value; currentRole = organizations.find(o => o.organization_id === organizationId)?.role || 'member'; await loadData(); };
+  select.onchange = async () => { organizationId = select.value; localStorage.setItem('leadpilot-workspace', organizationId); currentRole = organizations.find(o => o.organization_id === organizationId)?.role || 'member'; await loadData(); };
   toolbar.prepend(select);
 }
 function renderWorkspacePicker() {
@@ -217,6 +235,7 @@ async function init() {
       return;
     }
     user = session.user;
+    updateAuthControl();
     setNotice('Loading your workspace access…');
     const membershipResult = await withTimeout(
       supabase.from('memberships').select('organization_id,role,organizations(name,slug)').eq('user_id',user.id),
@@ -229,10 +248,13 @@ async function init() {
       location.href = './auth.html';
       return;
     }
-    organizationId = organizations[0].organization_id;
-    currentRole = organizations[0].role || 'member';
+    const requestedWorkspace = new URLSearchParams(location.search).get('workspace') || localStorage.getItem('leadpilot-workspace');
+    const selectedWorkspace = organizations.find(o => o.organization_id === requestedWorkspace) || organizations[0];
+    organizationId = selectedWorkspace.organization_id;
+    localStorage.setItem('leadpilot-workspace', organizationId);
+    currentRole = selectedWorkspace.role || 'member';
     ensureWorkspacePicker(); renderWorkspacePicker();
-    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(organizations[0].organizations?.name||'Business');
+    $('notice').textContent = 'Signed in as '+(user.email||'LeadPilot user')+' · Workspace: '+(selectedWorkspace.organizations?.name||'Business');
     $('notice').classList.remove('hidden');
     $('notice').style.borderColor='#385782';$('notice').style.background='#111d31';$('notice').style.color='#cfe0ff';
     setNotice('Loading your leads and workspace activity…');
@@ -247,7 +269,7 @@ async function init() {
 }
 supabase.auth.onAuthStateChange((event,session)=>{
   if(event === 'SIGNED_OUT') {
-    user = null; organizationId = null;
+    user = null; organizationId = null; updateAuthControl();
     location.href = './auth.html';
   }
 });
