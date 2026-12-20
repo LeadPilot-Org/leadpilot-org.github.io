@@ -26,5 +26,28 @@
 <div class="foot">LeadPilot MVP · Supabase-powered workspace · Access controlled by organization membership.</div>
 </main></div>
 <dialog class="modal" id="leadDialog"><h2 id="dialogTitle">Add lead</h2><form id="leadForm"><div class="form"><label class="wide">Name *<input name="name" required maxlength="100"></label><label>Company<input name="company" maxlength="100"></label><label>Email<input name="email" type="email" maxlength="150"></label><label>Phone<input name="phone" maxlength="40"></label><label>Deal value<input name="value" type="number" min="0" step="0.01" value="0"></label><label>Currency<select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>EGP</option><option>AED</option><option>SAR</option></select></label><label>Interest<select name="interest"><option value="unknown">Unknown</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><label>Stage<select name="stage"><option>New</option><option>Contacted</option><option>Qualified</option><option>Viewing</option><option>Proposal</option><option>Won</option><option>Lost</option></select></label><label>Last contact<input name="last" type="date"></label><label>Next follow-up<input name="next" type="date"></label><label class="wide">Notes<textarea name="notes" rows="3" maxlength="1000"></textarea></label></div><div class="row" style="justify-content:flex-end;margin-top:15px"><button type="button" class="secondary" id="cancel">Cancel</button><button type="submit">Save lead</button></div></form></dialog>
-<script type="module" src="./dashboard.js"></script>
+<script>
+window.addEventListener('error', function (event) {
+  const notice = document.getElementById('notice');
+  if (notice && event.message) {
+    notice.textContent = 'LeadPilot could not start: ' + event.message + '. Refresh the page; if this continues, share this message with support.';
+    notice.style.display = 'block';
+    notice.style.borderColor = '#8c4654';
+    notice.style.background = '#321b25';
+    notice.style.color = '#ffc0c8';
+  }
+}, true);
+window.addEventListener('unhandledrejection', function (event) {
+  const notice = document.getElementById('notice');
+  if (notice) {
+    const reason = event.reason && (event.reason.message || String(event.reason));
+    notice.textContent = 'LeadPilot startup error: ' + (reason || 'Unknown module error') + '. Refresh the page; if this continues, share this message with support.';
+    notice.style.display = 'block';
+    notice.style.borderColor = '#8c4654';
+    notice.style.background = '#321b25';
+    notice.style.color = '#ffc0c8';
+  }
+});
+</script>
+<script type="module" src="./dashboard.js?v=20261220-2"></script>
 </body></html>
