@@ -214,6 +214,7 @@ async function saveImportOptions(){
  const invalid=desired.find(x=>x.option_type==='salesman'&&!branches.has(x.branch_label.toLocaleLowerCase()));
  if(invalid)throw new Error('Salesperson "'+invalid.label+'" uses branch "'+invalid.branch_label+'", which is not in the Branches list.');
  const key=x=>x.option_type+'|'+x.label.toLocaleLowerCase()+'|'+String(x.branch_label||'').toLocaleLowerCase();
+ const seen=new Set();for(const item of desired){const k=key(item);if(seen.has(k))throw new Error('Duplicate '+IMPORT_OPTION_LABELS[item.option_type]+' value: '+item.label);seen.add(k);}
  const oldKeys=new Set(importOptions.map(key)),newKeys=new Set(desired.map(key)),additions=desired.filter(x=>!oldKeys.has(key(x)));
  if(additions.length){const ins=await supabase.from('lead_import_options').insert(additions);if(ins.error)throw ins.error;}
  const removed=importOptions.filter(x=>!newKeys.has(key(x))).map(x=>x.id);
