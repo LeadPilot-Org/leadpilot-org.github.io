@@ -447,6 +447,7 @@ async function deleteLead(id) {
   try { const r=await supabase.from('leads').delete().eq('id',id).eq('organization_id',organizationId); if(r.error)throw r.error; await loadData(); }
   catch(e){setNotice('Could not delete lead: '+e.message,true)} finally{setBusy(false)}
 }
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeActionMenu){event.preventDefault();closeRowActionMenu(true);}});
 document.addEventListener('click', e => {
   const trigger=e.target.closest('[data-action-menu]');
   if(trigger){toggleRowActionMenu(trigger);return;}
