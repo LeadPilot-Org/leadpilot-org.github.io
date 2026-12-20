@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Sign in or create your LeadPilot workspace.">
+<title>LeadPilot — Sign in</title>
+<style>
+:root{color-scheme:dark;--bg:#09111f;--panel:#111d31;--line:#2a3c59;--text:#edf3ff;--muted:#9aabc5;--blue:#8ab0ff;--green:#66d9ac}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 75% 0,#20385e 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Arial}.shell{width:min(460px,100%)}.brand{font-size:27px;font-weight:900;margin-bottom:5px}.brand span{color:var(--blue)}.muted{color:var(--muted);font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:25px;margin-top:20px;box-shadow:0 20px 70px #0005}h1{font-size:23px;margin:0 0 5px}label{display:block;color:var(--muted);font-size:12px;margin:13px 0 5px}input{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);background:#0a1426;color:var(--text);font:inherit}button{width:100%;padding:12px;border:0;border-radius:9px;background:var(--blue);color:#091326;font-weight:800;font:inherit;cursor:pointer;margin-top:12px}button.alt{background:#1d2d47;border:1px solid #40577a;color:var(--text)}button.link{background:transparent;color:var(--blue);padding:5px;margin-top:8px;font-size:13px}.status{padding:10px;border-radius:9px;background:#0b172a;border:1px solid var(--line);margin-top:13px;font-size:13px;white-space:pre-wrap}.status.error{border-color:#8c4654;color:#ffc0c8}.hidden{display:none!important}.row{display:flex;gap:8px}.row>*{flex:1}.rule{height:1px;background:var(--line);margin:18px 0}.back{color:var(--blue);text-decoration:none;font-size:13px}.foot{text-align:center;color:var(--muted);font-size:11px;margin-top:15px}
+</style>
+</head>
+<body><main class="shell">
+<a class="back" href="./">← Back to LeadPilot</a>
+<div class="brand">Lead<span>Pilot</span></div><div class="muted">One workspace for every lead, every follow-up.</div>
+<section class="panel" id="authPanel">
+<h1 id="heading">Welcome back</h1><div class="muted" id="subheading">Sign in to your workspace or create an account.</div>
+<div id="authFields">
+<label for="email">Email address</label><input id="email" type="email" autocomplete="email" placeholder="you@company.com">
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+<div id="confirmPasswordWrap" class="hidden"><label for="confirmPassword">Confirm password</label><input id="confirmPassword" type="password" autocomplete="new-password"></div>
+<div id="nameWrap" class="hidden"><label for="fullName">Your name</label><input id="fullName" autocomplete="name" placeholder="Your name"></div>
+<button id="primary">Sign in with email</button>
+<button class="alt" id="google">Continue with Google</button>
+<div class="row"><button class="link" id="toggle">Create account</button><button class="link" id="forgot">Forgot password?</button></div>
+</div>
+<div id="recoveryFields" class="hidden"><label for="newPassword">New password</label><input id="newPassword" type="password" autocomplete="new-password"><button id="savePassword">Update password</button></div>
+<div id="message" class="status hidden" role="status" aria-live="polite"></div>
+</section>
+<section class="panel hidden" id="workspacePanel">
+<h1>Welcome to LeadPilot</h1><div class="muted" id="signedInAs"></div>
+<div id="workspaceExisting" class="hidden"><p>Your account is connected to a workspace.</p><div id="workspaceList" class="status"></div></div>
+<div id="workspaceCreate"><p>Create your business workspace to get started.</p><label for="orgName">Business / workspace name</label><input id="orgName" placeholder="Acme Sales Team"><label for="orgSlug">Workspace URL name</label><input id="orgSlug" placeholder="acme-sales" autocapitalize="none"><button id="createWorkspace">Create workspace</button></div>
+<button class="alt" id="signOut">Sign out</button>
+<div id="workspaceMessage" class="status hidden" role="status"></div>
+</section>
+<div class="foot">LeadPilot MVP · Authentication powered by Supabase</div>
+</main>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.89.0';
+const SUPABASE_URL='https://krtdhchiiqfbgewruksm.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_QWmvnWYL67uwzEvcBxz2MA_T3RRyF77';
+const supabase=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const $=id=>document.getElementById(id);let mode='login',currentUser=null;
+function msg(text,error=false){$('message').textContent=text;$('message').classList.remove('hidden','error');if(error)$('message').classList.add('error')}
+function setMode(next){mode=next;$('heading').textContent=next==='signup'?'Create your account':next==='recovery'?'Reset your password':'Welcome back';$('subheading').textContent=next==='signup'?'Start your LeadPilot workspace.':next==='recovery'?'We will email you a secure password reset link.':'Sign in to your workspace or create an account.';$('primary').textContent=next==='signup'?'Create account':'Sign in with email';$('confirmPasswordWrap').classList.toggle('hidden',next!=='signup');$('nameWrap').classList.toggle('hidden',next!=='signup');$('google').classList.toggle('hidden',next==='recovery');$('toggle').classList.toggle('hidden',next==='recovery');$('forgot').classList.toggle('hidden',next!=='login');$('message').classList.add('hidden')}
+$('toggle').onclick=()=>setMode(mode==='login'?'signup':'login');
+$('forgot').onclick=()=>setMode('recovery');
+$('primary').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value;if(!email||!password){msg('Enter your email and password.',true);return}if(mode==='recovery'){const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});if(error)msg(error.message,true);else msg('Password reset email sent. Open the link in this browser to choose a new password.');return}if(mode==='signup'){if(password.length<8){msg('Use a password with at least 8 characters.',true);return}if(password!==$('confirmPassword').value){msg('Passwords do not match.',true);return}const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:$('fullName').value.trim()},emailRedirectTo:location.href.split('#')[0]}});if(error)msg(error.message,true);else msg('Account created. Check your inbox and confirm your email before signing in.');}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)msg(error.message,true)}};
+$('google').onclick=async()=>{const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href.split('#')[0]}});if(error)msg(error.message,true)};
+$('savePassword').onclick=async()=>{const p=$('newPassword').value;if(p.length<8){msg('Use at least 8 characters.',true);return}const {error}=await supabase.auth.updateUser({password:p});if(error)msg(error.message,true);else{msg('Password updated.');$('recoveryFields').classList.add('hidden')}};
+$('createWorkspace').onclick=async()=>{const name=$('orgName').value.trim(),slug=$('orgSlug').value.trim().toLowerCase();if(!name||!slug){workspaceMsg('Enter a workspace name and URL name.',true);return}if(!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)){workspaceMsg('Use lowercase letters, numbers, and single hyphens.',true);return}const {data,error}=await supabase.rpc('create_organization',{org_name:name,org_slug:slug});if(error){workspaceMsg(error.message,true);return}workspaceMsg('Workspace created successfully. ID: '+data);await loadWorkspace()};
+function workspaceMsg(t,e=false){$('workspaceMessage').textContent=t;$('workspaceMessage').classList.remove('hidden','error');if(e)$('workspaceMessage').classList.add('error')}
+async function loadWorkspace(){if(!currentUser)return;const {data,error}=await supabase.from('memberships').select('organization_id,role,organizations(name,slug)').eq('user_id',currentUser.id);if(error){$('workspaceCreate').classList.remove('hidden');workspaceMsg('Could not load workspace: '+error.message,true);return}if(data?.length){$('workspaceCreate').classList.add('hidden');$('workspaceExisting').classList.remove('hidden');$('workspaceList').textContent=data.map(x=>x.organizations?.name+' · '+x.role+' · '+x.organizations?.slug).join('\n')}else{$('workspaceCreate').classList.remove('hidden');$('workspaceExisting').classList.add('hidden')}}
+async function showUser(user){currentUser=user;$('authPanel').classList.add('hidden');$('workspacePanel').classList.remove('hidden');$('signedInAs').textContent='Signed in as '+(user.email||'your account');await loadWorkspace()}
+$('signOut').onclick=async()=>{await supabase.auth.signOut();location.reload()};
+supabase.auth.onAuthStateChange(async(event,session)=>{if(session?.user){if(event==='PASSWORD_RECOVERY'){$('authPanel').classList.remove('hidden');$('authFields').classList.add('hidden');$('recoveryFields').classList.remove('hidden');$('heading').textContent='Choose a new password'}else{await showUser(session.user)}}else if(event==='SIGNED_OUT'){currentUser=null;$('authPanel').classList.remove('hidden');$('workspacePanel').classList.add('hidden')}});
+const {data:{session}}=await supabase.auth.getSession();if(session?.user)await showUser(session.user);
+</script></body></html>
